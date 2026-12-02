@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Security Check | Verificación de Seguridad</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- Librería de Confeti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+
+    <style>
+        /* Estilo general*/
+        :root {
+            --bg-captcha: #f4f6f9;
+            --bg-romantic: linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%);
+            --puzzle-size: min(82vw, 310px);
+        }
+
+        body {
+            background-color: var(--bg-captcha);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 15px;
+            transition: background 1s ease;
+            overflow-x: hidden;
+        }
+
+        body.romantic-mode {
+            background: var(--bg-romantic);
+        }
+
+        .security-card {
+            background: #ffffff;
+            border: 1px solid #dee2e6;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+            width: 100%;
+            max-width: 390px;
+            padding: 24px;
+            transition: all 0.5s ease;
+        }
+
+        .captcha-header {
+            border-bottom: 1px solid #e9ecef;
+            padding-bottom: 12px;
+            margin-bottom: 16px;
+        }
+
+        /* Tablero Rompecabezas */
+        .puzzle-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 3px;
+            width: var(--puzzle-size);
+            height: var(--puzzle-size);
+            margin: 0 auto;
+            background-color: #e9ecef;
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid #ced4da;
+            touch-action: manipulation;
+        }
+
+        .puzzle-piece {
+            width: 100%;
+            height: 100%;
+            background-size: var(--puzzle-size) var(--puzzle-size);
+            background-repeat: no-repeat;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.2s ease;
+            user-select: none;
+        }
+
+        .puzzle-piece:active {
+            transform: scale(0.96);
+        }
+
+        .puzzle-piece.selected {
+            outline: 3px solid #0d6efd;
+            outline-offset: -3px;
+            transform: scale(0.94);
+            filter: brightness(1.1);
+            z-index: 2;
+        }
+
+        .puzzle-grid.solved {
+            gap: 0;
+            padding: 0;
+            border-color: #198754;
+            box-shadow: 0 0 15px rgba(25, 135, 84, 0.3);
+        }
+        .puzzle-grid.solved .puzzle-piece {
+            border-radius: 0;
+        }
+
+        /* Pantalla de revelacion y botones */
+        .hidden-section {
+            display: none;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.6s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .heart-beat {
+            animation: heartBeat 1.2s infinite;
+            display: inline-block;
+        }
+
+        @keyframes heartBeat {
+            0%, 100% { transform: scale(1); }
+            25% { transform: scale(1.15); }
+            50% { transform: scale(1); }
+            75% { transform: scale(1.15); }
+        }
+
+        .buttons-container {
+            position: relative;
+            min-height: 65px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            margin-top: 20px;
+        }
+
+        #btn-no {
+            transition: left 0.18s ease, top 0.18s ease, transform 0.18s ease;
+            z-index: 999;
+        }
+
+        .ray-id {
+            font-family: monospace;
+            font-size: 0.72rem;
+            color: #868e96;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="security-card" id="main-card">
+        
+        <!-- Interfaz Falsa-->
+        <div id="stage-captcha">
+            <div class="captcha-header d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock-fill text-primary fs-4"></i>
+                    <div>
+                        <h6 class="mb-0 fw-bold text-dark">Verificación de Seguridad</h6>
+                        <small class="text-muted" style="font-size: 0.78rem;">API Anti-Bot v2.4</small>
+                    </div>
+                </div>
+                <span class="badge bg-light text-secondary border">Human Check</span>
+            </div>
+
+            <p class="small text-secondary text-center mb-3">
+                Toca dos piezas para intercambiarlas y ordena la imagen para confirmar que no eres un robot.
+            </p>
+
+            <div id="puzzle-board" class="puzzle-grid mb-3"></div>
+
+            <div class="text-center mb-2">
+                <button id="btn-auto-solve" class="btn btn-link btn-sm text-decoration-none text-muted hidden-section" style="font-size: 0.75rem;">
+                    <i class="bi bi-magic"></i> ¿Problemas con la verificación? Completar automáticamente
+                </button>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                <span class="ray-id" id="ray-id-text">Ray ID: 8f92a1c4e0</span>
+                <span class="small text-muted" id="moves-counter">Movimientos: 0</span>
+            </div>
+        </div>
+
+        <!-- Error-->
+        <div id="stage-loading" class="hidden-section text-center py-4">
+            <div class="spinner-border text-primary mb-3" role="status" id="loading-spinner"></div>
+            <h6 class="fw-bold" id="loading-title">Analizando patrones humanos...</h6>
+            <p class="small text-muted mb-0" id="loading-subtitle">Validando token de sesión</p>
+        </div>
+
+        <!-- Propuesta -->
+        <div id="stage-proposal" class="hidden-section text-center py-2">
+            <div class="mb-3">
+                <span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-2 mb-2">
+                    <i class="bi bi-exclamation-triangle-fill"></i> Error 404: Bot no encontrado
+                </span>
+                <h4 class="fw-bold text-dark mt-2">
+                    ¡Sistema hackeado por tu sonrisa! <span class="heart-beat">❤️</span>
+                </h4>
+            </div>
+
+            <!-- Imagen del rompecabezas ya armada -->
+            <img id="final-image" src="" alt="Imagen especial" class="img-fluid rounded-3 shadow-sm mb-3" style="max-height: 200px; object-fit: cover;">
+
+            <p class="text-secondary small mb-3" id="custom-message">
+                Después de superar la prueba de seguridad, el sistema confirmó lo que ya sabía: me encantas muchísimo y quiero dar el siguiente paso contigo.
+            </p>
+
+            <h5 class="fw-bold text-danger mb-3">¿Quieres ser mi novia?</h5>
+
+            <div class="buttons-container" id="buttons-area">
+                <button id="btn-yes" class="btn btn-danger btn-lg px-4 fw-bold shadow-sm">
+                    ¡Sí, quiero! 💖
+                </button>
+                <button id="btn-no" type="button" class="btn btn-outline-secondary btn-sm px-3">
+                    No
+                </button>
+            </div>
+        </div>
+
+        <!--Redireccion a Whatsapp-->
+        <div id="stage-accepted" class="hidden-section text-center py-3">
+            <div class="display-4 mb-2">🥰🎉💑</div>
+            <h4 class="fw-bold text-danger">¡Verificación 100% Exitosa!</h4>
+            <p class="text-muted small mt-2 mb-3">
+                Abriendo WhatsApp para enviarme tu respuesta...
+            </p>
+
+            <!-- Enlace de respaldo -->
+            <a id="whatsapp-manual-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm px-3 mb-3">
+                <i class="bi bi-whatsapp"></i> Abrir WhatsApp ahora
+            </a>
+
+            <div class="alert alert-danger border-0 small mb-0">
+                <strong>Estado actual:</strong> Novios oficiales ❤️
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /* CONFIGURACIÓN = */
+        const CONFIG = {
+            imageUrl: "foto.jpg",
+            whatsappPhone: "5212721730516",
+            whatsappMessage: "¡Sí, quiero ser tu novia! 💖",
+            proposalText: "Después de superar la prueba de seguridad, confirmé lo que ya sabía: te amo y quiero ser tu novio.",
+            movesBeforeHelp: 18
+        };
+
+        /* ROMPECABEZAS, BOTÓN QUE HUYE Y REDIRECCIÓN A WHATSAPP */
+        document.addEventListener("DOMContentLoaded", () => {
+            const board = document.getElementById("puzzle-board");
+            const movesCounter = document.getElementById("moves-counter");
+            const btnAutoSolve = document.getElementById("btn-auto-solve");
+            
+            const stageCaptcha = document.getElementById("stage-captcha");
+            const stageLoading = document.getElementById("stage-loading");
+            const stageProposal = document.getElementById("stage-proposal");
+            const stageAccepted = document.getElementById("stage-accepted");
+
+            const loadingSpinner = document.getElementById("loading-spinner");
+            const loadingTitle = document.getElementById("loading-title");
+            const loadingSubtitle = document.getElementById("loading-subtitle");
+
+            const btnYes = document.getElementById("btn-yes");
+            const btnNo = document.getElementById("btn-no");
+            const whatsappManualLink = document.getElementById("whatsapp-manual-link");
+
+            // Ray ID aleatorio para el disfraz
+            document.getElementById("ray-id-text").textContent = 
+                "Ray ID: " + Math.random().toString(16).substring(2, 12);
+
+            // Asignar imagen y mensaje inicial
+            document.getElementById("final-image").src = CONFIG.imageUrl;
+            document.getElementById("custom-message").textContent = CONFIG.proposalText;
+
+            // URL de WhatsApp
+            const cleanPhone = CONFIG.whatsappPhone.replace(/\D/g, "");
+            const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(CONFIG.whatsappMessage)}`;
+            whatsappManualLink.href = whatsappUrl;
+
+            // Estado del rompecabezas 3x3
+            const gridSize = 3;
+            let piecesOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+            let selectedIndex = null;
+            let moves = 0;
+            let isSolved = false;
+
+            function shufflePieces() {
+                do {
+                    for (let i = piecesOrder.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [piecesOrder[i], piecesOrder[j]] = [piecesOrder[j], piecesOrder[i]];
+                    }
+                } while (checkWinCondition());
+            }
+
+            function renderBoard() {
+                board.innerHTML = "";
+                piecesOrder.forEach((pieceId, currentIndex) => {
+                    const piece = document.createElement("div");
+                    piece.classList.add("puzzle-piece");
+                    if (selectedIndex === currentIndex) {
+                        piece.classList.add("selected");
+                    }
+
+                    const row = Math.floor(pieceId / gridSize);
+                    const col = pieceId % gridSize;
+                    piece.style.backgroundImage = `url('${CONFIG.imageUrl}')`;
+                    piece.style.backgroundPosition = `${col * 50}% ${row * 50}%`;
+
+                    piece.addEventListener("click", () => handlePieceClick(currentIndex));
+                    board.appendChild(piece);
+                });
+            }
+
+            function handlePieceClick(index) {
+                if (isSolved) return;
+
+                if (selectedIndex === null) {
+                    selectedIndex = index;
+                    renderBoard();
+                } else if (selectedIndex === index) {
+                    selectedIndex = null;
+                    renderBoard();
+                } else {
+                    [piecesOrder[selectedIndex], piecesOrder[index]] = 
+                    [piecesOrder[index], piecesOrder[selectedIndex]];
+                    
+                    selectedIndex = null;
+                    moves++;
+                    movesCounter.textContent = `Movimientos: ${moves}`;
+
+                    if (moves >= CONFIG.movesBeforeHelp) {
+                        btnAutoSolve.classList.remove("hidden-section");
+                    }
+
+                    renderBoard();
+
+                    if (checkWinCondition()) {
+                        completePuzzle();
+                    }
+                }
+            }
+
+            function checkWinCondition() {
+                return piecesOrder.every((val, idx) => val === idx);
+            }
+
+            btnAutoSolve.addEventListener("click", () => {
+                piecesOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+                selectedIndex = null;
+                renderBoard();
+                completePuzzle();
+            });
+
+            function completePuzzle() {
+                isSolved = true;
+                board.classList.add("solved");
+                btnAutoSolve.classList.add("hidden-section");
+
+                setTimeout(() => {
+                    stageCaptcha.classList.add("hidden-section");
+                    stageLoading.classList.remove("hidden-section");
+                    stageLoading.classList.add("fade-in");
+
+                    setTimeout(() => {
+                        loadingSpinner.classList.remove("text-primary");
+                        loadingSpinner.classList.add("text-danger");
+                        loadingTitle.textContent = "⚠️ Anomalía detectada";
+                        loadingSubtitle.textContent = "Nivel de ternura excede los parámetros de un bot...";
+
+                        setTimeout(() => {
+                            revealProposal();
+                        }, 1800);
+
+                    }, 1500);
+                }, 800);
+            }
+
+            function revealProposal() {
+                document.body.classList.add("romantic-mode");
+                stageLoading.classList.add("hidden-section");
+                stageProposal.classList.remove("hidden-section");
+                stageProposal.classList.add("fade-in");
+                launchConfetti();
+            }
+
+            // Botón "No" que escapa evitando encimarse demasiado al botón "Sí"
+            let yesScale = 1;
+            function moveNoButton(e) {
+                if (e) e.preventDefault();
+
+                // Agrandar el botón "Sí" en cada intento
+                yesScale = Math.min(yesScale + 0.1, 1.65);
+                btnYes.style.transform = `scale(${yesScale})`;
+
+                const btnWidth = btnNo.offsetWidth || 60;
+                const btnHeight = btnNo.offsetHeight || 34;
+                const margin = 16;
+
+                const maxX = Math.max(margin, window.innerWidth - btnWidth - margin);
+                const maxY = Math.max(margin, window.innerHeight - btnHeight - margin);
+
+                const yesRect = btnYes.getBoundingClientRect();
+                let randomX = margin;
+                let randomY = margin;
+
+                //No tocar boton "Sí"
+                for (let attempt = 0; attempt < 15; attempt++) {
+                    const candidateX = margin + Math.random() * (maxX - margin);
+                    const candidateY = margin + Math.random() * (maxY - margin);
+
+                    const overlapsYes =
+                        candidateX < yesRect.right + 12 &&
+                        candidateX + btnWidth > yesRect.left - 12 &&
+                        candidateY < yesRect.bottom + 12 &&
+                        candidateY + btnHeight > yesRect.top - 12;
+
+                    if (!overlapsYes) {
+                        randomX = candidateX;
+                        randomY = candidateY;
+                        break;
+                    }
+                }
+
+                btnNo.style.position = "fixed";
+                btnNo.style.left = `${Math.round(randomX)}px`;
+                btnNo.style.top = `${Math.round(randomY)}px`;
+            }
+
+            btnNo.addEventListener("touchstart", moveNoButton, { passive: false });
+            btnNo.addEventListener("pointerenter", moveNoButton);
+            btnNo.addEventListener("click", moveNoButton);
+
+            // Al tocar "¡Sí, quiero!":
+            btnYes.addEventListener("click", () => {
+                btnNo.style.display = "none";
+                stageProposal.classList.add("hidden-section");
+                stageAccepted.classList.remove("hidden-section");
+                stageAccepted.classList.add("fade-in");
+
+                launchConfetti();
+                setTimeout(launchConfetti, 450);
+
+                // Pequeña pausa para que alcance a ver la confirmación y el confeti
+                setTimeout(() => {
+                    window.location.href = whatsappUrl;
+                }, 1300);
+            });
+
+            function launchConfetti() {
+                if (typeof confetti === "function") {
+                    confetti({
+                        particleCount: 75,
+                        spread: 75,
+                        origin: { y: 0.6 },
+                        colors: ['#ff4d6d', '#ff758f', '#ffb3c1', '#ffffff']
+                    });
+                }
+            }
+
+            shufflePieces();
+            renderBoard();
+        });
+    </script>
+</body>
+</html>
